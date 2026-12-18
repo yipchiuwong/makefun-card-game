@@ -27,6 +27,18 @@ const random = seededRandom(Number(params.get("seed") ?? Date.now() % 100000));
 
 let game = null;
 
+// The table is laid out on a stage of at least 1240x800 logical px and
+// scaled to the window, so cards can never be squeezed into each other.
+function fit() {
+  const scale = Math.min(window.innerHeight / 800, window.innerWidth / 1240);
+  const root = document.documentElement.style;
+  root.setProperty("--scale", String(scale));
+  root.setProperty("--stage-w", `${window.innerWidth / scale}px`);
+  root.setProperty("--stage-h", `${window.innerHeight / scale}px`);
+}
+fit();
+window.addEventListener("resize", fit);
+
 function freshGame() {
   const myDeck = buildDeck(random);
   const theirDeck = buildDeck(random);
@@ -68,14 +80,18 @@ function say(text) {
 // whichever side played it. Returns a phrase for the message bar.
 function applyRider(card, mine) {
   if (card.ability === "surge") {
-    draw(mine ? game.myHand : game.theirHand, mine ? game.myDeck : game.theirDeck, 1);
-    return "Surge: a card is drawn.";
+    const hand = mine ? game.myHand : game.theirHand;
+    const before = hand.length;
+    draw(hand, mine ? game.myDeck : game.theirDeck, 1);
+    return hand.length > before ? "Surge: a card is drawn." : "Surge: nothing to draw.";
   }
   if (card.ability === "mend") {
-    if (mine) game.myLight = Math.min(START_LIGHT, game.myLight + 2);
-    else game.theirLight = Math.min(START_LIGHT, game.theirLight + 2);
+    const before = mine ? game.myLight : game.theirLight;
+    const after = Math.min(START_LIGHT, before + 2);
+    if (mine) game.myLight = after; else game.theirLight = after;
+    if (after === before) return "Mend: the lantern is already full.";
     sounds.heal();
-    return "Mend: 2 light restored.";
+    return `Mend: ${after - before} light restored.`;
   }
   if (card.ability === "spark") {
     if (mine) game.theirLight -= 1; else game.myLight -= 1;
@@ -106,7 +122,12 @@ function startDuel() {
 function playSelected(laneIndex) {
   if (game.screen !== "play" || game.phase !== "play") return;
   const card = game.myHand[game.selected];
-  if (!card || game.myPlaced[laneIndex]) return;
+  if (!card) return;
+  if (game.myPlaced[laneIndex]) {
+    say(`The ${LANES[laneIndex].name} already holds your card.`);
+    render();
+    return;
+  }
   if (card.cost > game.energy) {
     say(`${card.name} costs ${card.cost}; you have ${game.energy} energy.`);
     render();
@@ -128,8 +149,10 @@ function endTurn() {
   if (game.screen !== "play" || game.phase !== "play") return;
   game.phase = "reveal";
   game.selected = -1;
-  const plays = keeperPlays(game.theirHand, energyForRound(game.round), game.theirPlaced, game.myPlaced);
-  say(plays.length ? "The Keeper answers…" : "The Keeper passes, saving its strength.");
+  // The Keeper commits without seeing your cards, so reading its lean
+  // and countering it is the whole game.
+  const plays = keeperPlays(game.theirHand, energyForRound(game.round), game.theirPlaced, [null, null, null]);
+  say(plays.length ? "The Keeper answers…" : "The Keeper passes.");
   render();
   let step = 0;
   const revealNext = () => {
@@ -164,7 +187,7 @@ function clash() {
   render();
   if (checkEnd()) { setTimeout(render, 900); return; }
   game.phase = "between";
-  setTimeout(render, 60);
+  render();
 }
 
 function nextRound() {
@@ -195,13 +218,14 @@ function laneVersus(i) {
 }
 
 function renderSeat(keeper) {
-  const seat = el("section", "seat");
+  const seat = el("section", keeper ? "seat" : "seat mine");
   const who = el("div", "who");
   if (keeper) {
     who.append(el("div", "name", "🕯 The Keeper"));
     const lean = keeperLean(game.theirHand);
+    const leanCount = game.theirHand.filter((c) => c.suit === lean).length;
     who.append(el("div", "tell", lean
-      ? `leans ${SUITS[lean].glyph} ${SUITS[lean].name} — its hand is mostly that suit`
+      ? `leans ${SUITS[lean].glyph} ${SUITS[lean].name} — ${leanCount} of ${game.theirHand.length} cards`
       : "its hand is empty"));
     who.append(lightMeter("LIGHT", game.theirLight, START_LIGHT));
     seat.append(who);
@@ -366,7 +390,10 @@ function renderOverlay() {
 function render() {
   table.replaceChildren(renderHud(), renderSeat(true), renderLanes(), renderSeat(false), renderFooter());
   const overlay = renderOverlay();
-  if (overlay) table.append(overlay);
+  if (overlay) {
+    for (const child of table.children) child.inert = true;
+    table.append(overlay);
+  }
   game.justPlayedId = -1;
   game.flippedId = -1;
 }
@@ -374,7 +401,11 @@ function render() {
 /* ---------------- input ---------------- */
 
 document.addEventListener("keydown", (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;   // leave browser shortcuts alone
+  if (event.repeat) return;                                    // holding a key must not skip rounds
   const key = event.key.toLowerCase();
+  // Enter/Space on a focused button is that button's own click.
+  if ((key === "enter" || key === " ") && event.target instanceof HTMLButtonElement) return;
   if (key === "m") { setMuted(!isMuted()); render(); return; }
   if (game.screen !== "play") {
     if (key === "enter" || key === " ") startDuel();

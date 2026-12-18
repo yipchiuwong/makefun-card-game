@@ -19,12 +19,17 @@ lantern out, or the brighter lantern after 8 rounds, wins.
 
 ## Play
 
-Open `game/index.html` in a desktop browser — it runs offline from its
-own files, no network request, no build step. Or serve it:
+No build step and no network request, but the game is made of ES
+modules and browsers refuse those from `file://`, so serve the folder
+(any static server works):
 
 ```
-node serve.ts        # then open http://localhost:8080
+node serve.ts        # then open http://localhost:8080/game/index.html
 ```
+
+The table is drawn on a stage of at least 1240×800 and scaled to the
+window, so it fits any landscape screen; on a portrait phone it asks you
+to turn the device sideways.
 
 Mouse: click a card, then a channel. Keys: 1–5 pick a card, Q/W/E
 choose a channel, Enter ends the turn, M mutes the synthesised sound.
@@ -40,7 +45,7 @@ deals a repeatable duel.
   `render.js` card DOM, `sound.js` WebAudio tones, `main.js` the duel)
 - `main.ts` — hand-in program: copies `game/` and `screenshots/` to the
   output directory and writes `dossier.json`
-- `vendor/makefun-game.ts` — the kit library, unchanged
+- `vendor/makefun-game.ts` — the kit library, unchanged (not in this repo; `main.ts` needs it from the make.fun kit)
 - `screenshots/` — title, table, win and loss renders
 
 MIT licensed; see `LICENSE`.

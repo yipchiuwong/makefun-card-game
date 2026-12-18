@@ -30,10 +30,15 @@ export function cardElement(card, options = {}) {
   node.append(el("div", "card-art", suit.glyph));
   node.append(el("div", "card-name", card.name));
   const ability = ABILITIES[card.ability];
-  node.append(el("div", "card-ability",
-    ability.name ? `${ability.name} — ${ability.text}` : "No ability. Pure power."));
-  const foot = el("div", "card-foot", `cost ${card.cost} · power ${card.power}`);
-  node.append(foot);
+  const abilityRow = el("div", ability.name ? "card-ability" : "card-ability ab-none");
+  if (ability.name) {
+    abilityRow.append(el("span", "ab-name", ability.name));
+    abilityRow.append(el("span", "ab-text", ` — ${ability.text}`));
+    node.title = `${card.name} — ${ability.name}: ${ability.text}`;
+  } else {
+    abilityRow.append(el("span", "ab-text", "No ability. Pure power."));
+  }
+  node.append(abilityRow);
   node.setAttribute("aria-label",
     `${card.name}, ${suit.name}, cost ${card.cost}, power ${card.power}. ${ability.text}`);
   return node;
